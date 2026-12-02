@@ -13,7 +13,14 @@ const INK = '#1C1C1C', MUTED = '#6E6A62', LINE = '#E2DDD3', DATA = '#1E4FA3';
 export default function Report({ snap }: ViewProps) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  useEffect(() => { void hostDownloads(); }, []); // ask the host early so the click is quick
+  // Ask the host early so the click is quick. On a public link the host gives no downloads and the
+  // sandboxed frame cannot download either, so the button is replaced by a note instead of doing nothing.
+  const [canSave, setCanSave] = useState(true);
+  useEffect(() => {
+    let framed = true;
+    try { framed = window.self !== window.top; } catch { framed = true; }
+    void hostDownloads().then((d) => setCanSave(!!d || !framed));
+  }, []);
   const monday = mondayOf(snap.now);
   const week = snap.days.filter((d) => {
     const t = dayFromYmd(d.date);
@@ -48,7 +55,8 @@ export default function Report({ snap }: ViewProps) {
         <div><h1>Weekly report</h1><div className="small muted">Sent every Friday at 18:00 to the site manager and maintenance lead.</div></div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {note && <span className="small muted" role="status">{note}</span>}
-          <button className="btn" disabled={busy} onClick={async () => {
+          {!canSave && <span className="small muted">The PDF copy goes out by email every Friday.</span>}
+          {canSave && <button className="btn" disabled={busy} onClick={async () => {
             setBusy(true); setNote('Making the PDF…');
             try {
               const blob = reportPdf({
@@ -70,7 +78,7 @@ export default function Report({ snap }: ViewProps) {
               if (r === 'failed') { try { window.print(); } catch { /* printing blocked */ } }
             } catch { setNote('Could not make the PDF.'); }
             setBusy(false);
-          }}>{busy ? 'Saving…' : 'Save as PDF'}</button>
+          }}>{busy ? 'Saving…' : 'Save as PDF'}</button>}
         </div>
       </div>
       <article className="report" aria-label="Weekly line report">
