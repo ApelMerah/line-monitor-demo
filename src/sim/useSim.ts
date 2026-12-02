@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Range, Snapshot } from './model';
 import type { FromSim, ToSim } from './protocol';
 import { startHost } from './host';
-import SimWorker from './worker?worker&inline';
 
 type Sender = (m: ToSim) => void;
 
@@ -27,19 +26,9 @@ export function useSim() {
       sendRef.current = (m) => host.handle(m);
       cleanup = host.stop;
     };
-    try {
-      const w = new SimWorker();
-      let heard = false;
-      const timer = window.setTimeout(() => {
-        if (!heard) { w.terminate(); mainThread(); }
-      }, 2500);
-      w.onmessage = (e: MessageEvent<FromSim>) => { heard = true; onMsg(e.data); };
-      w.onerror = () => { if (!heard) { window.clearTimeout(timer); w.terminate(); mainThread(); } };
-      sendRef.current = (m) => w.postMessage(m);
-      cleanup = () => { window.clearTimeout(timer); w.terminate(); };
-    } catch {
-      mainThread();
-    }
+    // The simulator runs on the main thread: it is light, and an inline worker would embed
+    // a script file in the page that public sharing cannot review.
+    mainThread();
     return () => cleanup();
   }, []);
 

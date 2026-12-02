@@ -14,25 +14,6 @@ export function hostDownloads(): Promise<Downloads | null> {
   return downloadsP;
 }
 
-export async function reportPdf(el: HTMLElement): Promise<Blob> {
-  const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas-pro'), import('jspdf')]);
-  const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', windowWidth: Math.max(el.scrollWidth, 794) });
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-  const pageW = 210, pageH = 297, margin = 10;
-  const w = pageW - margin * 2;
-  const pxPerMm = canvas.width / w;
-  const sliceH = Math.floor((pageH - margin * 2) * pxPerMm);
-  for (let y = 0, page = 0; y < canvas.height; y += sliceH, page++) {
-    const h = Math.min(sliceH, canvas.height - y);
-    const part = document.createElement('canvas');
-    part.width = canvas.width; part.height = h;
-    part.getContext('2d')!.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-    if (page) pdf.addPage();
-    pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', margin, margin, w, h / pxPerMm);
-  }
-  return pdf.output('blob');
-}
-
 export type SaveResult = 'saved' | 'declined' | 'downloaded' | 'failed';
 
 export async function savePdf(blob: Blob, filename: string): Promise<SaveResult> {

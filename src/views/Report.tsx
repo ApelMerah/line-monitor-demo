@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { hostDownloads, reportPdf, savePdf } from '../ui/savePdf';
+import { useEffect, useMemo, useState } from 'react';
+import { hostDownloads, savePdf } from '../ui/savePdf';
+import { reportPdf } from './reportPdf';
 import { ASSET_BY_ID } from '../sim/model';
 import { mondayOf } from '../sim/engine';
 import { Chart } from '../ui/Chart';
@@ -10,7 +11,6 @@ import type { ViewProps } from './types';
 const INK = '#14171a', MUTED = '#5b6168', LINE = '#d9dbd6', DATA = '#1f5fbf';
 
 export default function Report({ snap }: ViewProps) {
-  const ref = useRef<HTMLElement>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   useEffect(() => { void hostDownloads(); }, []); // ask the host early so the click is quick
@@ -49,10 +49,22 @@ export default function Report({ snap }: ViewProps) {
         <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
           {note && <span className="small muted" role="status">{note}</span>}
           <button className="btn" disabled={busy} onClick={async () => {
-            if (!ref.current) return;
             setBusy(true); setNote('Making the PDF…');
             try {
-              const blob = await reportPdf(ref.current);
+              const blob = reportPdf({
+                title: `Coal conveyor, week of ${longDate(monday)}`,
+                generated: `Generated ${dayDate(snap.now)} ${hhmm(snap.now)}`,
+                summary: `The system loaded ${int(sum.output)} t of coal, ${pct(sum.target ? sum.output / sum.target : 0)} of plan, at an average utilisation of ${pct(oee)}.${causes[0] ? ` The biggest loss was ${causes[0][0].toLowerCase()}.` : ''}`,
+                kpis: [
+                  { value: int(sum.output), label: 'tonnes loaded' }, { value: pct(oee), label: 'average utilisation' },
+                  { value: `${int(sum.down)} min`, label: 'downtime' }, { value: String(sum.alerts), label: 'alerts raised' },
+                ],
+                bars: week.map((d) => ({ label: dayDate(dayFromYmd(d.date)).slice(0, 3), output: d.output, target: d.target })),
+                causes: causes.map(([cause, minutes]) => ({ cause, minutes })),
+                alerts: weekAlerts.map((a) => ({ when: `${dayDate(a.raisedAt).slice(0, 3)} ${hhmm(a.raisedAt)}`, machine: ASSET_BY_ID[a.assetId].name, alert: a.message })),
+                days: week.map((d) => ({ day: dayDate(dayFromYmd(d.date)), output: int(d.output), plan: int(d.target), util: pct(d.oee), down: `${d.downtimeMin} min` })),
+                foot: 'Demo report with simulated data. Plan = 1,200 t per hour over the hours so far; utilisation = tonnes loaded ÷ (hours × the rated 1,500 t/h).',
+              });
               const r = await savePdf(blob, `weekly-report-${new Date(monday).toISOString().slice(0, 10)}.pdf`);
               setNote(r === 'saved' || r === 'downloaded' ? 'PDF saved.' : r === 'declined' ? '' : 'Could not save here. Try Print instead.');
               if (r === 'failed') { try { window.print(); } catch { /* printing blocked */ } }
@@ -61,7 +73,7 @@ export default function Report({ snap }: ViewProps) {
           }}>{busy ? 'Saving…' : 'Save as PDF'}</button>
         </div>
       </div>
-      <article ref={ref} className="report" aria-label="Weekly line report">
+      <article className="report" aria-label="Weekly line report">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
           <h1>Coal conveyor, week of {longDate(monday)}</h1>
           <span style={{ fontSize: 12, color: MUTED }}>Generated {dayDate(snap.now)} {hhmm(snap.now)}</span>
