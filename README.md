@@ -17,7 +17,7 @@ npm run dev
 
 ## Presenter controls
 
-Press **P**, long-press the logo, or open with `?presenter`. Six scenarios: normal shift, bearing warming, filler jam, network cut, reject-rate drift, Friday report. `?for=Name` adds "Prepared for" to the cover; `?nocover` skips it.
+Press **P**, long-press the logo, or open with `?presenter`. Six scenarios: normal shift, bearing warming, filler jam, network cut, reject-rate drift, Friday report. `?for=Name` adds "Prepared for" to the cover (or build with `VITE_PREPARED_FOR=Name` to bake it in); `?nocover` skips it.
 
 ## How it works
 

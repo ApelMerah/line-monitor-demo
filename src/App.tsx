@@ -27,7 +27,7 @@ const readRoute = (): Route => {
 };
 
 const params = new URLSearchParams(window.location.search);
-const preparedFor = params.get('for');
+const preparedFor = params.get('for') ?? (import.meta.env.VITE_PREPARED_FOR || null);
 const presenterButton = params.has('presenter');
 
 export default function App() {
