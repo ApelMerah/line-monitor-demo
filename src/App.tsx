@@ -198,7 +198,7 @@ export default function App() {
             </div>
             {preparedFor && <p className="cover-line small">Prepared for {preparedFor}</p>}
             {whatsapp && (
-              <a className="wa-link" href={`https://wa.me/${waDigits}?text=${encodeURIComponent('Halo Calvin, saya sudah lihat demo Line Monitor.')}`} target="_blank" rel="noopener noreferrer">
+              <a className="wa-link" href={`https://wa.me/${waDigits}?text=${encodeURIComponent('Halo Calvin, saya baru saja melihat demo Line Monitor untuk conveyor batubara. Boleh ngobrol lebih lanjut?')}`} target="_blank" rel="noopener noreferrer">
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.1l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3 1 2.5c.1.2 1.7 2.6 4.1 3.6 1.5.7 2.1.7 2.9.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2Z"/></svg>
                 <span>WhatsApp Calvin <b className="num">{whatsapp}</b></span>
               </a>
