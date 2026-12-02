@@ -72,8 +72,8 @@ h3 { font-size: 14px; font-weight: 700; }
 .badge.warn { background: var(--warn); color: #1d1400; }
 
 .main { overflow: auto; padding: 20px; scroll-padding-top: 16px; }
-.note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 16px; font-size: 14px; }
-.note b { white-space: nowrap; }
+.note { display: block; line-height: 1.5; padding: 10px 14px; border-radius: var(--radius); background: var(--panel-2); border: 1px solid var(--line); margin-bottom: 16px; font-size: 14px; }
+.note b { margin-right: 4px; }
 
 .tabbar { display: none; }
 
@@ -148,10 +148,11 @@ select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; 
 .alert-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 4px; border-bottom: 1px solid var(--line); }
 .alert-row:last-child { border-bottom: 0; }
 .alert-row .when { font-size: 12.5px; color: var(--muted); }
-.alert-row .msg { font-weight: 700; }
+.alert-row .msg { font-weight: 650; }
 .alert-row .meta { font-size: 13px; color: var(--muted); }
 .sev { width: 12px; height: 12px; margin-top: 5px; transform: rotate(45deg); border-radius: 2px; background: var(--warn); }
 .sev.fault { background: var(--fault); transform: none; }
+.sev.advisory { background: var(--data); transform: none; border-radius: 50%; }
 .sev.cleared { background: var(--idle); }
 .btn { border: 1px solid var(--line-strong); background: var(--panel); border-radius: 8px; padding: 7px 12px; font-size: 13.5px; font-weight: 700; cursor: pointer; min-height: 36px; white-space: nowrap; }
 .btn:hover { border-color: var(--ink); }
@@ -173,7 +174,7 @@ select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; 
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* toast */
-.toasts { position: fixed; right: 20px; top: 76px; z-index: 50; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); }
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 10px; width: min(380px, calc(100vw - 32px)); }
 .toast { background: var(--panel-2); border: 1px solid var(--line-strong); border-left: 6px solid var(--warn); border-radius: var(--radius); padding: 12px 14px; box-shadow: 0 8px 24px #0000002a; cursor: pointer; animation: pop 0.3s ease-out; }
 .toast.fault { border-left-color: var(--fault); }
 .toast b { display: block; }
@@ -255,6 +256,9 @@ select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; 
   .report .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toasts { top: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); right: 16px; }
   .path-flow { height: 820px; }
+  /* Phone: alert text gets the full width; the button sits under it. */
+  .alert-row { grid-template-columns: auto minmax(0, 1fr); }
+  .alert-row > :last-child { grid-column: 2; justify-self: start; }
   /* Phone: let a swipe on the diagram scroll the page (React Flow sets touch-action: none on its pane). */
   .flow-wrap .react-flow__pane, .path-flow .react-flow__pane,
   .flow-wrap .react-flow__node, .path-flow .react-flow__node { touch-action: pan-y; }

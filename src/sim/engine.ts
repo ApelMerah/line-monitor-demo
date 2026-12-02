@@ -250,6 +250,18 @@ export class Engine {
     mk('cv01.belt_drift', 30, 9, 56, 50, 'Belt running off-centre');
     mk('crusher.chute_level', 20, 6, 84, 80, 'Chute filling up: possible blockage');
     mk('feeder.hopper_level', 7, 12, 10, 12, 'ROM hopper nearly empty');
+
+    // open advisories at start, so the Alerts screen shows work in progress
+    const open = (tagId: string, hoursAgo: number, value: number, threshold: number, message: string, state: 'active' | 'acknowledged') => {
+      const tag = TAG_BY_ID[tagId];
+      this.alerts.push({
+        id: `A-${String(this.alertSeq++).padStart(4, '0')}`, tagId, assetId: tag.assetId, raisedAt: start - hoursAgo * HOUR,
+        value, threshold, message, severity: 'advisory', state,
+      });
+    };
+    open('cv01.belt_drift', 5, 38, 50, 'CV-01 tripped twice on belt mistracking this week. Check tail idlers and loading at the transfer chute.', 'acknowledged');
+    open('cv02.pulley_bearing_temp', 3, 49, 60, 'CV-02 drive pulley bearing is 4 °C warmer than last week. Still in range; inspect at the next barge change-over.', 'active');
+    open('crusher.chute_level', 0.75, 42, 80, 'Heavy rain forecast this afternoon. Wet coal risk: watch the crusher discharge chute level.', 'active');
   }
 
   private seedShift(start: number) {

@@ -39,7 +39,7 @@ export function Trend({ tagId, snap, history, className, compact }: { tagId: str
       },
       yAxis: {
         type: 'value', min: +(lo - pad).toFixed(2), max: +(hi + pad).toFixed(2), scale: true,
-        axisLabel: { color: pal.muted, formatter: (v: number) => v.toFixed(tag.decimals > 1 ? 1 : 0) },
+        axisLabel: { color: pal.muted, showMinLabel: false, showMaxLabel: false, formatter: (v: number) => v.toFixed(tag.decimals > 1 ? 1 : 0) },
         splitLine: { lineStyle: { color: pal.line, opacity: 0.6 } },
         name: tag.unit, nameTextStyle: { color: pal.muted, align: 'left' },
       },
@@ -54,7 +54,7 @@ export function Trend({ tagId, snap, history, className, compact }: { tagId: str
         markLine: lines.length ? {
           silent: true, symbol: 'none',
           lineStyle: { color: pal.warn, type: 'dashed', width: 1.5 },
-          label: { color: pal.warn, formatter: `alert ${'{c}'} ${tag.unit}`, position: 'insideEndTop', fontWeight: 700 },
+          label: { color: pal.warn, formatter: `alert ${'{c}'} ${tag.unit}`, position: 'insideStartTop', fontWeight: 700, backgroundColor: pal.panel, padding: [2, 4], borderRadius: 3 },
           data: lines.map((y) => ({ yAxis: y })),
         } : undefined,
       }],

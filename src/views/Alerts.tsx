@@ -32,7 +32,7 @@ export default function Alerts({ snap, send }: ViewProps) {
               {recent.length === 0 && <div className="bubble">No alerts yet today.</div>}
               {recent.map((a) => (
                 <div key={a.id} className={`bubble ${a.state === 'active' ? 'new' : ''}`}>
-                  <b>{a.severity === 'fault' ? '🔴' : '🟠'} {ASSET_BY_ID[a.assetId].name}</b>
+                  <b>{a.severity === 'fault' ? '🔴' : a.severity === 'advisory' ? '🔵' : '🟠'} {ASSET_BY_ID[a.assetId].name}</b>
                   {a.message}
                   {a.severity === 'warning' && <div>Now {fmtTag(a.tagId, a.value)} {TAG_BY_ID[a.tagId].unit}, limit {fmtTag(a.tagId, a.threshold)}</div>}
                   {a.state === 'cleared' && <div>Cleared {a.clearedAt ? hhmm(a.clearedAt) : ''}</div>}
@@ -59,6 +59,7 @@ function Row({ a, now, onAck }: { a: Alert; now: number; onAck: () => void }) {
         <div className="meta">
           {ASSET_BY_ID[a.assetId].name}
           {a.severity === 'warning' && <> · {tag.name}: <span className="num">{fmtTag(a.tagId, a.value)} {tag.unit}</span>, limit <span className="num">{fmtTag(a.tagId, a.threshold)} {tag.unit}</span></>}
+          {a.severity === 'advisory' && <> · {tag.name} · advisory</>}
         </div>
         <div className="when">
           {dayDate(a.raisedAt)} {hhmm(a.raisedAt)} · {ago(now, a.raisedAt)}

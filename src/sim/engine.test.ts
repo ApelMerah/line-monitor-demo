@@ -33,7 +33,7 @@ describe('normal shift (S1)', () => {
     const snap = e.snapshot();
     expect(snap.values['cv01.belt_speed'].v).toBeLessThan(4.2);
     expect(snap.values['cv01.pulley_bearing_temp'].v).toBeLessThan(56);
-    expect(snap.alerts.filter((a) => a.state === 'active')).toHaveLength(0);
+    expect(snap.alerts.filter((a) => a.state === 'active' && a.severity !== 'advisory')).toHaveLength(0);
   });
 });
 
@@ -111,5 +111,17 @@ describe('weekly report (S6)', () => {
     const days = e.snapshot().days.map((x) => x.date);
     for (const want of ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']) expect(days).toContain(want);
     expect(new Set(days).size).toBe(days.length);
+  });
+});
+
+describe('seeded open alerts', () => {
+  it('starts with open advisories that do not turn machines amber and survive the alert check', () => {
+    const e = new Engine({ seed: 7, start: Date.UTC(2026, 11, 2, 2, 30) });
+    for (let i = 0; i < 120; i++) e.advance(1);
+    const snap = e.snapshot();
+    const open = snap.alerts.filter((a) => a.severity === 'advisory' && a.state !== 'cleared');
+    expect(open.length).toBe(3);
+    expect(open.filter((a) => a.state === 'active').length).toBe(2);
+    expect(Object.values(snap.states).every((s) => s === 'running')).toBe(true);
   });
 });

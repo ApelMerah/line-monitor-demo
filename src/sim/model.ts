@@ -4,7 +4,8 @@
 
 export type MachineState = 'running' | 'idle' | 'warning' | 'fault' | 'offline';
 export type Quality = 'good' | 'stale' | 'bad';
-export type Severity = 'warning' | 'fault';
+/** advisory = an open trend note for the maintenance team; it does not change a machine's state. */
+export type Severity = 'warning' | 'fault' | 'advisory';
 export type AlertState = 'active' | 'acknowledged' | 'cleared';
 export type ScenarioId = 'S1' | 'S2' | 'S3' | 'S4' | 'S5' | 'S6';
 export type Range = '1h' | '24h' | '7d';

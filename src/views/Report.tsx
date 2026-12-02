@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { hostDownloads, reportPdf, savePdf } from '../ui/savePdf';
 import { ASSET_BY_ID } from '../sim/model';
 import { mondayOf } from '../sim/engine';
 import { Chart } from '../ui/Chart';
@@ -9,6 +10,10 @@ import type { ViewProps } from './types';
 const INK = '#14171a', MUTED = '#5b6168', LINE = '#d9dbd6', DATA = '#1f5fbf';
 
 export default function Report({ snap }: ViewProps) {
+  const ref = useRef<HTMLElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  useEffect(() => { void hostDownloads(); }, []); // ask the host early so the click is quick
   const monday = mondayOf(snap.now);
   const week = snap.days.filter((d) => {
     const t = dayFromYmd(d.date);
@@ -32,8 +37,8 @@ export default function Report({ snap }: ViewProps) {
     xAxis: { type: 'category', data: week.map((d) => dayDate(dayFromYmd(d.date)).slice(0, 3)), axisLabel: { color: INK }, axisLine: { lineStyle: { color: LINE } }, axisTick: { show: false } },
     yAxis: { type: 'value', axisLabel: { color: MUTED, formatter: (v: number) => `${v / 1000}k` }, splitLine: { lineStyle: { color: LINE } } },
     series: [
-      { name: 'Output', type: 'bar', data: week.map((d) => d.output), itemStyle: { color: DATA }, barMaxWidth: 36, label: { show: true, position: 'top', color: INK, fontSize: 11, formatter: (p: { value: number }) => `${Math.round(p.value / 1000)}k` } },
-      { name: 'Target', type: 'line', data: week.map((d) => d.target), symbol: 'none', lineStyle: { color: MUTED, type: 'dashed' }, itemStyle: { color: MUTED }, step: 'middle' },
+      { name: 'Output', type: 'bar', data: week.map((d) => d.output), itemStyle: { color: DATA }, barMaxWidth: 36, label: { show: true, position: 'insideTop', color: '#ffffff', fontSize: 11, fontWeight: 600, formatter: (p: { value: number }) => `${Math.round(p.value / 1000)}k` } },
+      { name: 'Target', type: 'line', data: week.map((d) => d.target), symbol: 'circle', symbolSize: 5, lineStyle: { color: MUTED, type: 'dashed' }, itemStyle: { color: MUTED } },
     ],
   }), [week]);
 
@@ -41,9 +46,22 @@ export default function Report({ snap }: ViewProps) {
     <div className="report-wrap">
       <div className="report-actions" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', width: 'min(794px, 100%)', justifyContent: 'space-between' }}>
         <div><h1>Weekly report</h1><div className="small muted">Sent every Friday at 18:00 to the site manager and maintenance lead.</div></div>
-        <button className="btn" onClick={() => { try { window.print(); } catch { /* printing blocked in some viewers */ } }}>Print or save as PDF</button>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          {note && <span className="small muted" role="status">{note}</span>}
+          <button className="btn" disabled={busy} onClick={async () => {
+            if (!ref.current) return;
+            setBusy(true); setNote('Making the PDF…');
+            try {
+              const blob = await reportPdf(ref.current);
+              const r = await savePdf(blob, `weekly-report-${new Date(monday).toISOString().slice(0, 10)}.pdf`);
+              setNote(r === 'saved' || r === 'downloaded' ? 'PDF saved.' : r === 'declined' ? '' : 'Could not save here. Try Print instead.');
+              if (r === 'failed') { try { window.print(); } catch { /* printing blocked */ } }
+            } catch { setNote('Could not make the PDF.'); }
+            setBusy(false);
+          }}>{busy ? 'Saving…' : 'Save as PDF'}</button>
+        </div>
       </div>
-      <article className="report" aria-label="Weekly line report">
+      <article ref={ref} className="report" aria-label="Weekly line report">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
           <h1>Coal conveyor, week of {longDate(monday)}</h1>
           <span style={{ fontSize: 12, color: MUTED }}>Generated {dayDate(snap.now)} {hhmm(snap.now)}</span>
