@@ -240,6 +240,9 @@ select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; 
 .cover-card h1 .dot, .wordmark .dot { color: #B497F0; }
 .cover-card .hand-tag { display: inline-block; margin: 0 0 6px 12px; vertical-align: middle; }
 .cover-card > svg { vertical-align: middle; }
+.wa-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; color: var(--brand-ink); text-decoration: none; font-size: 15px; border: 1px solid #ffffff55; border-radius: 999px; padding: 7px 14px; min-height: 40px; }
+.wa-link:hover { background: #ffffff1a; }
+.wa-link b { font-weight: 700; }
 .wordmark { font-family: var(--display); font-weight: 700; font-size: 24px; line-height: 0.92; margin-top: 28px; }
 .cover-card p { color: var(--mist); font-size: 16px; margin: 0 0 18px; }
 .cover-card .tagline { display: inline-block; font-size: 13px; font-weight: 700; border: 1px solid #ffffff55; border-radius: 999px; padding: 3px 10px; color: var(--mist); }
