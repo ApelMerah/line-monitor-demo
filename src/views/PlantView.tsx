@@ -75,6 +75,7 @@ export default function PlantView({ snap, history }: ViewProps) {
         <ReactFlow
           key={vertical ? 'v' : 'h'}
           panOnDrag={!vertical} zoomOnScroll={!vertical} preventScrolling={!vertical}
+          zoomOnPinch={!vertical} zoomOnDoubleClick={!vertical} nodesDraggable={false}
           nodes={nodes} edges={edges} nodeTypes={nodeTypes}
           onNodeClick={(_, n) => { setSel(n.id); setTagSel(null); }}
           onPaneClick={() => setSel(null)}

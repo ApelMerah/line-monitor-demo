@@ -255,6 +255,9 @@ select { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: 8px; 
   .report .rgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .toasts { top: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); right: 16px; }
   .path-flow { height: 820px; }
+  /* Phone: let a swipe on the diagram scroll the page (React Flow sets touch-action: none on its pane). */
+  .flow-wrap .react-flow__pane, .path-flow .react-flow__pane,
+  .flow-wrap .react-flow__node, .path-flow .react-flow__node { touch-action: pan-y; }
   .legend { display: none; }
 }
 .brand-m { display: none; align-items: center; gap: 8px; font-weight: 800; user-select: none; -webkit-user-select: none; }

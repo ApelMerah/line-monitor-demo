@@ -88,6 +88,7 @@ export default function DataPath({ snap, send }: ViewProps) {
           nodes={nodes} edges={edges} nodeTypes={nodeTypes}
           fitView fitViewOptions={{ padding: '28px' }} minZoom={0.3} maxZoom={1.4}
           nodesConnectable={false} elementsSelectable={false} panOnDrag={!vertical} zoomOnScroll={false} preventScrolling={!vertical}
+          zoomOnPinch={!vertical} zoomOnDoubleClick={!vertical} nodesDraggable={false}
           proOptions={{ hideAttribution: true }}
         >
           <Background gap={24} size={1} color="var(--line)" />
