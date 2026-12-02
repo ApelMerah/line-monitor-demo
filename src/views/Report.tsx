@@ -40,20 +40,20 @@ export default function Report({ snap }: ViewProps) {
   return (
     <div className="report-wrap">
       <div className="report-actions" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', width: 'min(794px, 100%)', justifyContent: 'space-between' }}>
-        <div><h1>Weekly report</h1><div className="small muted">Sent every Friday at 18:00 to the plant manager and maintenance lead.</div></div>
+        <div><h1>Weekly report</h1><div className="small muted">Sent every Friday at 18:00 to the site manager and maintenance lead.</div></div>
         <button className="btn" onClick={() => { try { window.print(); } catch { /* printing blocked in some viewers */ } }}>Print or save as PDF</button>
       </div>
       <article className="report" aria-label="Weekly line report">
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
-          <h1>Packing line 1, week of {longDate(monday)}</h1>
+          <h1>Coal conveyor, week of {longDate(monday)}</h1>
           <span style={{ fontSize: 12, color: MUTED }}>Generated {dayDate(snap.now)} {hhmm(snap.now)}</span>
         </div>
         <p style={{ margin: '8px 0 0', fontSize: 14 }}>
-          The line made <b>{int(sum.output)}</b> good packs, <b>{pct(sum.target ? sum.output / sum.target : 0)}</b> of plan, at an average OEE of <b>{pct(oee)}</b>. {causes[0] ? <>The biggest loss was <b>{causes[0][0].toLowerCase()}</b>.</> : null}
+          The system loaded <b>{int(sum.output)} t</b> of coal, <b>{pct(sum.target ? sum.output / sum.target : 0)}</b> of plan, at an average utilisation of <b>{pct(oee)}</b>. {causes[0] ? <>The biggest loss was <b>{causes[0][0].toLowerCase()}</b>.</> : null}
         </p>
         <div className="rgrid">
-          <div className="rk"><b className="num">{int(sum.output)}</b><span>good packs</span></div>
-          <div className="rk"><b className="num">{pct(oee)}</b><span>average OEE</span></div>
+          <div className="rk"><b className="num">{int(sum.output)}</b><span>tonnes loaded</span></div>
+          <div className="rk"><b className="num">{pct(oee)}</b><span>average utilisation</span></div>
           <div className="rk"><b className="num">{int(sum.down)} min</b><span>downtime</span></div>
           <div className="rk"><b className="num">{sum.alerts}</b><span>alerts raised</span></div>
         </div>
@@ -72,10 +72,10 @@ export default function Report({ snap }: ViewProps) {
           </div>
         </div>
         <table style={{ marginTop: 16 }}>
-          <thead><tr><th>Day</th><th className="r">Output</th><th className="r">Plan</th><th className="r">OEE</th><th className="r">Downtime</th></tr></thead>
+          <thead><tr><th>Day</th><th className="r">Output</th><th className="r">Plan</th><th className="r">Utilisation</th><th className="r">Downtime</th></tr></thead>
           <tbody>{week.map((d) => <tr key={d.date}><td>{dayDate(dayFromYmd(d.date))}</td><td className="r num">{int(d.output)}</td><td className="r num">{int(d.target)}</td><td className="r num">{pct(d.oee)}</td><td className="r num">{d.downtimeMin} min</td></tr>)}</tbody>
         </table>
-        <p className="foot">Demo report with simulated data. Plan = 100 packs per minute over the hours run so far; OEE = availability × performance × quality against the rated 120 packs per minute.</p>
+        <p className="foot">Demo report with simulated data. Plan = 1,200 t per hour over the hours so far; utilisation = tonnes loaded ÷ (hours × the rated 1,500 t/h).</p>
       </article>
     </div>
   );

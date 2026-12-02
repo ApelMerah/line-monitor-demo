@@ -26,11 +26,17 @@ function MachineCard({ data }: NodeProps<MachineNode>) {
 const nodeTypes = { machine: MachineCard };
 
 export default function PlantView({ snap, history }: ViewProps) {
-  const [sel, setSel] = useState<string | null>(() => (window.innerWidth > 1100 ? 'conveyor-2' : null));
+  const [sel, setSel] = useState<string | null>(() => (window.innerWidth > 1100 ? 'cv01' : null));
   const [tagSel, setTagSel] = useState<string | null>(null);
   const stale = !snap.path.online;
   const vertical = useNarrow();
   const detailRef = useRef<HTMLElement>(null);
+  // when a scenario starts, open the unit and tag it is about
+  useEffect(() => {
+    const focus: Record<string, [string, string]> = { S2: ['cv01', 'cv01.pulley_bearing_temp'], S3: ['crusher', 'crusher.chute_level'], S5: ['cv01', 'cv01.belt_slip'] };
+    const f = focus[snap.scenario];
+    if (f) { setSel(f[0]); setTagSel(f[1]); }
+  }, [snap.scenario]);
   useEffect(() => { if (vertical && sel) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [sel, vertical]);
 
   const nodes: MachineNode[] = useMemo(() => ASSETS.map((a) => {
@@ -63,8 +69,8 @@ export default function PlantView({ snap, history }: ViewProps) {
     <div className={`plant ${asset ? '' : 'nodetail'}`}>
       <div className="flow-wrap">
         <div className="flow-title">
-          <h1>Packing line 1</h1>
-          <p>{stale ? 'Showing the last values received. The gateway is buffering.' : `${running} of ${ASSETS.length} machines running · tap a machine for its tags`}</p>
+          <h1>Coal conveyor system</h1>
+          <p>{stale ? 'Showing the last values received. The gateway is buffering.' : `${running} of ${ASSETS.length} units running · tap one for its tags`}</p>
         </div>
         <ReactFlow
           key={vertical ? 'v' : 'h'}
@@ -113,7 +119,7 @@ export default function PlantView({ snap, history }: ViewProps) {
 
 function defaultTag(assetId: string) {
   return {
-    filler: 'filler.motor_temp', capper: 'capper.torque', 'conveyor-2': 'conveyor-2.bearing_de_temp',
-    labeller: 'labeller.reject_rate', 'case-packer': 'case-packer.air_pressure',
+    feeder: 'feeder.hopper_level', crusher: 'crusher.chute_level', cv01: 'cv01.pulley_bearing_temp',
+    cv02: 'cv02.pulley_bearing_temp', loader: 'loader.load_rate',
   }[assetId] ?? tagsOf(assetId)[0].id;
 }

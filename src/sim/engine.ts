@@ -2,7 +2,7 @@
 // runs in a Web Worker, on the main thread, or under unit tests.
 
 import {
-  ASSETS, IDEAL_RATE, PACKS_PER_CASE, PLANNED_RATE, SCENARIOS, TAGS, TAG_BY_ID,
+  ASSETS, BARGE_TONNES, IDEAL_RATE, PLANNED_RATE, RUN_RATE, SCENARIOS, TAGS, TAG_BY_ID,
   type Alert, type DaySummary, type DowntimeEvent, type Kpis, type MachineState,
   type PathStats, type Range, type ScenarioId, type Snapshot, type Tag,
 } from './model';
@@ -99,7 +99,14 @@ class Series {
 
 interface Stop { assetId: string; cause: string; end: number; scenario?: boolean }
 
-const MINOR_CAUSES = ['Bottle fallen at infeed', 'Low bottle supply', 'Label splice', 'Cap chute blocked', 'Case blank jam'];
+// Everyday stops on a coal conveyor (see research notes for sources).
+const MINOR_CAUSES: [string, string][] = [
+  ['crusher', 'Chute blocked (wet coal)'],
+  ['cv01', 'Belt mistracking trip'],
+  ['cv01', 'Pull-cord trip'],
+  ['cv02', 'Spillage clean-up at transfer'],
+];
+const CHANGEOVER_MIN = 25;
 
 export interface EngineOptions { seed?: number; start?: number }
 
@@ -108,7 +115,7 @@ export class Engine {
   speed = 1;
   warp: number | null = null;
   scenario: ScenarioId = 'S1';
-  scenarioNote = 'Normal shift. All machines inside their normal ranges.';
+  scenarioNote = 'Normal shift. All equipment inside its normal ranges.';
   private rnd: () => number;
   private x: Record<string, number> = {}; // smooth component per tag
   private val: Record<string, number> = {}; // last value incl. noise
@@ -125,9 +132,9 @@ export class Engine {
   private alertSeq = 1;
   private dtSeq = 1;
   // shift accumulators
-  private shift = { name: '', start: 0, runMs: 0, count: 0, rejects: 0 };
+  private shift = { name: '', start: 0, runMs: 0, count: 0 };
   // today accumulators
-  private today = { date: '', start: 0, output: 0, runMs: 0, rejects: 0, count: 0, downMs: 0, alerts: 0 };
+  private today = { date: '', start: 0, runMs: 0, count: 0, downMs: 0, alerts: 0 };
   // network
   private online = true;
   private outageEnd = 0;
@@ -138,7 +145,8 @@ export class Engine {
   private flushFrom = 0;
   private deliveredUntil = 0;
   private bearingRiseStart = 0;
-  private rejectDriftStart = 0;
+  private chuteRiseStart = 0;
+  private slipStart = 0;
   private gaussSpare: number | null = null;
 
   constructor(opts: EngineOptions = {}) {
@@ -173,12 +181,12 @@ export class Engine {
       this.minute[tag.id] = new Series(7 * DAY + HOUR);
     }
     for (const a of ASSETS) this.states[a.id] = 'running';
-    this.x['labeller.label_stock'] = 70;
+    this.x['loader.barge_fill'] = 40;
     this.backfill(start - 7 * DAY, start);
     this.seedPastDays(start);
     this.seedPastAlerts(start);
     const sh = shiftOf(start);
-    this.shift = { name: sh.name, start: sh.start, runMs: 0, count: 0, rejects: 0 };
+    this.shift = { name: sh.name, start: sh.start, runMs: 0, count: 0 };
     this.seedShift(start);
     this.resetToday(start, true);
     this.lastMinute = Math.floor(start / MIN) * MIN;
@@ -196,12 +204,9 @@ export class Engine {
   private synthetic(tag: Tag, t: number): number {
     if (tag.counter) {
       const sh = shiftOf(t);
-      const mins = (t - sh.start) / MIN;
-      const rate = tag.id.startsWith('case-packer') ? 8.8 * 0.92 : 106 * 0.92;
-      if (tag.id.endsWith('rejects')) return Math.round(mins * 106 * 0.92 * 0.004);
-      return Math.round(mins * rate);
+      return Math.round(((t - sh.start) / HOUR) * RUN_RATE * 0.9);
     }
-    if (tag.id === 'labeller.label_stock') return 100 - ((t / MIN) % 300) / 3.4;
+    if (tag.id === 'loader.barge_fill') return ((((t / HOUR) * RUN_RATE * 0.9) / BARGE_TONNES) * 100) % 100;
     // gentle daily cycle on temperatures, noise everywhere else
     const daily = tag.unit === '°C' ? 1.2 * Math.sin(((t % DAY) / DAY) * 2 * Math.PI - 1.2) : 0;
     return tag.base + daily + this.gauss() * tag.noise;
@@ -215,14 +220,14 @@ export class Engine {
   }
 
   private daySummary(date: number): DaySummary {
-    const oee = 0.77 + this.rnd() * 0.07;
-    const target = PLANNED_RATE * 1440;
+    const avail = 0.86 + this.rnd() * 0.07;
+    const output = Math.round(24 * RUN_RATE * avail);
     return {
       date: ymd(date),
-      output: Math.round(IDEAL_RATE * 1440 * oee),
-      target,
-      oee,
-      downtimeMin: Math.round(95 + this.rnd() * 40),
+      output,
+      target: PLANNED_RATE * 24,
+      oee: output / (IDEAL_RATE * 24),
+      downtimeMin: Math.round(1440 * (1 - avail)),
       alerts: Math.floor(this.rnd() * 3),
     };
   }
@@ -242,44 +247,39 @@ export class Engine {
         clearedAt: raisedAt + durMin * MIN, value, threshold, message, severity: 'warning', state: 'cleared',
       });
     };
-    mk('case-packer.air_pressure', 30, 14, 5.4, 5.5, 'Air pressure low');
-    mk('labeller.label_stock', 20, 6, 9, 10, 'Label roll nearly empty');
-    mk('capper.torque', 7, 3, 186, 185, 'Cap torque out of range');
+    mk('cv01.belt_drift', 30, 9, 56, 50, 'Belt running off-centre');
+    mk('crusher.chute_level', 20, 6, 84, 80, 'Chute filling up: possible blockage');
+    mk('feeder.hopper_level', 7, 12, 10, 12, 'ROM hopper nearly empty');
   }
 
   private seedShift(start: number) {
     // the shift started before the demo opened: give it plausible totals so far
     const mins = Math.max(0, (start - this.shift.start) / MIN);
-    const runMin = mins * 0.92;
+    const runMin = mins * 0.9;
     this.shift.runMs = runMin * MIN;
-    this.shift.count = Math.round(runMin * 106);
-    this.shift.rejects = Math.round(this.shift.count * 0.004);
-    let t = this.shift.start + 25 * MIN;
-    while (t < start - 10 * MIN) {
-      const dur = 2 + Math.floor(this.rnd() * 4);
-      this.downtime.push({ id: `D-${this.dtSeq++}`, assetId: 'filler', cause: MINOR_CAUSES[Math.floor(this.rnd() * MINOR_CAUSES.length)], start: t, end: t + dur * MIN });
-      t += (30 + this.rnd() * 30) * MIN;
+    this.shift.count = (runMin / 60) * RUN_RATE;
+    let t = this.shift.start + 35 * MIN;
+    while (t < start - 12 * MIN) {
+      const [assetId, cause] = MINOR_CAUSES[Math.floor(this.rnd() * MINOR_CAUSES.length)];
+      const dur = 4 + Math.floor(this.rnd() * 8);
+      this.downtime.push({ id: `D-${this.dtSeq++}`, assetId, cause, start: t, end: t + dur * MIN });
+      t += (50 + this.rnd() * 40) * MIN;
     }
-    this.x['filler.count'] = this.shift.count;
-    this.x['filler.rejects'] = this.shift.rejects;
-    this.x['capper.count'] = this.shift.count - 20;
-    this.x['capper.rejects'] = Math.round(this.shift.count * 0.001);
-    this.x['labeller.count'] = this.shift.count - 60;
-    this.x['case-packer.count'] = Math.floor((this.shift.count - 80) / PACKS_PER_CASE);
+    this.x['feeder.fed'] = this.shift.count + 40;
+    this.x['loader.loaded'] = this.shift.count;
   }
 
   private resetToday(t: number, seed: boolean) {
     const s = startOfDay(t);
     const elapsed = t - s;
-    const runMs = seed ? elapsed * 0.92 : 0;
-    const count = seed ? Math.round((runMs / MIN) * 106) : 0;
+    const runMs = seed ? elapsed * 0.9 : 0;
     this.today = {
-      date: ymd(t), start: s, runMs, count, output: count, rejects: Math.round(count * 0.004),
-      downMs: seed ? elapsed * 0.08 : 0, alerts: 0,
+      date: ymd(t), start: s, runMs, count: seed ? (runMs / HOUR) * RUN_RATE : 0,
+      downMs: seed ? elapsed * 0.1 : 0, alerts: 0,
     };
   }
 
-  private minorGap(): number { return (25 + this.rnd() * 30) * MIN; }
+  private minorGap(): number { return (50 + this.rnd() * 50) * MIN; }
 
   // ---- controls -------------------------------------------------------
 
@@ -299,17 +299,16 @@ export class Engine {
     this.warp = info.warp;
     switch (id) {
       case 'S1':
-        this.scenarioNote = 'Normal shift. All machines inside their normal ranges.';
+        this.scenarioNote = 'Normal shift. All equipment inside its normal ranges.';
         break;
       case 'S2':
         this.bearingRiseStart = this.now;
-        this.scenarioNote = 'Conveyor 2 drive-end bearing is warming about 1 °C per hour. Clock runs 30 minutes per second.';
+        this.scenarioNote = 'CV-01 drive pulley bearing is warming about 1 °C per hour. A fixed trip at 65 °C would not see it yet. Clock runs 30 minutes per second.';
         break;
       case 'S3':
-        this.stop = { assetId: 'filler', cause: 'Jam at infeed star wheel', end: this.now + 12 * MIN, scenario: true };
-        this.openDowntime('filler', 'Jam at infeed star wheel');
-        this.raise('filler.speed', 0, 0, 'Filler stopped: jam at infeed star wheel', 'fault');
-        this.scenarioNote = 'Filler jammed. Downstream machines are starved. Clock runs 30 seconds per second.';
+        if (this.stop) this.closeStop();
+        this.chuteRiseStart = this.now;
+        this.scenarioNote = 'Rain-soaked coal is sticking in the crusher discharge chute. Clock runs 30 seconds per second.';
         break;
       case 'S4':
         this.online = false;
@@ -319,8 +318,9 @@ export class Engine {
         this.scenarioNote = 'Internet is down for 1 hour. The gateway keeps reading and buffers locally. Clock runs 1 minute per second.';
         break;
       case 'S5':
-        this.rejectDriftStart = this.now;
-        this.scenarioNote = 'Labeller reject rate is drifting up over 2 hours. Clock runs 5 minutes per second.';
+        if (this.stop) this.closeStop();
+        this.slipStart = this.now;
+        this.scenarioNote = 'CV-01 belt is starting to slip on its drive pulley (wet belt or low take-up tension). Clock runs 1 minute per second.';
         break;
       case 'S6': {
         const target = nextFriday18(this.now);
@@ -333,7 +333,8 @@ export class Engine {
 
   private endScenarioEffects() {
     this.bearingRiseStart = 0;
-    this.rejectDriftStart = 0;
+    this.chuteRiseStart = 0;
+    this.slipStart = 0;
     if (this.stop?.scenario) this.closeStop();
     if (!this.online) this.restoreNetwork();
   }
@@ -381,17 +382,33 @@ export class Engine {
     if (this.stop && t >= this.stop.end) {
       const wasScenario = this.stop.scenario;
       this.closeStop();
-      if (wasScenario) {
+      if (wasScenario && this.scenario === 'S3') {
         this.warp = null;
-        this.scenarioNote = 'Filler restarted after 12 minutes. The stop is logged with its cause.';
+        this.scenarioNote = 'Chute cleared after 20 minutes and the line restarted. The stop is logged as "Chute blocked (wet coal)".';
       }
     }
-    if (this.warp !== null) this.nextMinorStopAt = Math.max(this.nextMinorStopAt, t + 8 * MIN);
+    if (this.warp !== null) this.nextMinorStopAt = Math.max(this.nextMinorStopAt, t + 15 * MIN);
     if (!this.stop && t >= this.nextMinorStopAt && this.warp === null) {
-      const cause = MINOR_CAUSES[Math.floor(this.rnd() * MINOR_CAUSES.length)];
-      this.stop = { assetId: 'filler', cause, end: t + (2 + this.rnd() * 3) * MIN };
-      this.openDowntime('filler', cause);
+      const [assetId, cause] = MINOR_CAUSES[Math.floor(this.rnd() * MINOR_CAUSES.length)];
+      this.stop = { assetId, cause, end: t + (4 + this.rnd() * 8) * MIN };
+      this.openDowntime(assetId, cause);
       this.nextMinorStopAt = this.stop.end + this.minorGap();
+    }
+    // chute blockage scenario: the chute fills, then plugs and stops the line
+    if (this.chuteRiseStart && !this.stop && this.x['crusher.chute_level'] >= 97) {
+      this.chuteRiseStart = 0;
+      this.stop = { assetId: 'crusher', cause: 'Chute blocked (wet coal)', end: t + 20 * MIN, scenario: true };
+      this.openDowntime('crusher', 'Chute blocked (wet coal)');
+      this.raise('crusher.chute_level', 100, 97, 'Crusher discharge chute blocked: line stopped', 'fault');
+      this.scenarioNote = 'Chute plugged and the line tripped. The warning came several minutes earlier, when the chute passed 80%.';
+    }
+    // barge full: change-over stop (skipped while the clock is warped)
+    if (this.x['loader.barge_fill'] >= 100) {
+      this.x['loader.barge_fill'] = 0;
+      if (!this.stop && this.warp === null) {
+        this.stop = { assetId: 'loader', cause: 'Barge change-over', end: t + CHANGEOVER_MIN * MIN };
+        this.openDowntime('loader', 'Barge change-over');
+      }
     }
 
     // network
@@ -406,38 +423,28 @@ export class Engine {
 
     // machine states (before alerts adjust them)
     for (const a of ASSETS) this.states[a.id] = running ? 'running' : 'idle';
-    if (this.stop) this.states[this.stop.assetId] = this.stop.scenario ? 'fault' : 'idle';
+    if (this.stop) this.states[this.stop.assetId] = this.stop.scenario || this.stop.cause !== 'Barge change-over' ? 'fault' : 'idle';
 
     // values
     for (const tag of TAGS) this.updateTag(tag, sec, running);
 
-    // production counters
+    // production counters (tonnes)
     if (running) {
-      const made = (this.val['filler.speed'] * sec) / 60;
-      const rejectFrac = this.val['labeller.reject_rate'] / 100 + 0.004;
-      const rejects = made * rejectFrac;
+      const tonnes = (this.val['feeder.feed_rate'] * sec) / 3600;
       this.shift.runMs += dt;
-      this.shift.count += made;
-      this.shift.rejects += rejects;
+      this.shift.count += tonnes;
       this.today.runMs += dt;
-      this.today.count += made;
-      this.today.output += made;
-      this.today.rejects += rejects;
-      this.x['filler.count'] += made;
-      this.x['filler.rejects'] += made * 0.004;
-      this.x['capper.count'] += made;
-      this.x['labeller.count'] += made;
-      this.x['case-packer.count'] += made / PACKS_PER_CASE;
-      this.x['labeller.label_stock'] -= made / 900;
-      if (this.x['labeller.label_stock'] < 6) this.x['labeller.label_stock'] = 100; // roll changed
+      this.today.count += tonnes;
+      this.x['feeder.fed'] += tonnes;
+      this.x['loader.loaded'] += tonnes;
+      this.x['loader.barge_fill'] += (tonnes / BARGE_TONNES) * 100;
     } else {
       this.today.downMs += dt;
     }
 
     // alerts and states
     this.evaluateAlerts(t);
-    if (this.activeAlertOn('conveyor-2') && this.states['conveyor-2'] === 'running') this.states['conveyor-2'] = 'warning';
-    if (this.activeAlertOn('labeller') && this.states['labeller'] === 'running') this.states['labeller'] = 'warning';
+    for (const a of ASSETS) if (this.activeAlertOn(a.id) && this.states[a.id] === 'running') this.states[a.id] = 'warning';
 
     // network accounting
     const readings = TAGS_PER_SECOND * sec;
@@ -458,54 +465,59 @@ export class Engine {
 
     // scenario progress
     if (this.scenario === 'S2' && this.warp && this.bearingRiseStart) {
-      const a = this.alerts.find((x) => x.tagId === 'conveyor-2.bearing_de_temp' && x.state !== 'cleared');
+      const a = this.alerts.find((x) => x.tagId === 'cv01.pulley_bearing_temp' && x.state !== 'cleared');
       if (a) {
         this.warp = null;
         const hrs = Math.round((t - this.bearingRiseStart) / HOUR);
-        this.scenarioNote = `Alert raised ${hrs} hours after the bearing started warming. Plan the bearing change at the next stop.`;
+        this.scenarioNote = `Alert raised ${hrs} hours after the bearing started warming, still below a 65 °C trip. Change the bearing at the next barge change-over.`;
       }
     }
-    if (this.scenario === 'S5' && this.warp && t - this.rejectDriftStart >= 2 * HOUR) {
+    if (this.scenario === 'S5' && this.warp && this.slipStart && t - this.slipStart >= 25 * MIN) {
       this.warp = null;
-      this.scenarioNote = 'Reject rate has reached about 4%. Quality in OEE has dropped; check the label applicator.';
+      this.scenarioNote = 'Slip is near 4%. A slipping belt heats the drive pulley, a known start of conveyor fires: check take-up tension and lagging.';
     }
   }
 
   private updateTag(tag: Tag, sec: number, running: boolean) {
-    if (tag.counter) {
-      this.val[tag.id] = Math.floor(this.x[tag.id]);
+    const id = tag.id;
+    if (tag.counter || id === 'loader.barge_fill') {
+      this.val[id] = tag.counter ? Math.floor(this.x[id]) : Math.min(100, this.x[id]);
       return;
     }
     let target = tag.base;
     let tau = tag.unit === '°C' ? 240 : 4;
-    const id = tag.id;
+    const blocked = this.stop?.cause === 'Chute blocked (wet coal)';
     if (!running) {
-      if (/speed|cases_per_min/.test(id)) target = 0;
-      else if (id.endsWith('motor_current')) target = tag.base * 0.15;
-      else if (id === 'conveyor-2.vibration') target = 0.3;
-      else if (id === 'capper.torque') target = 0;
-      else if (id === 'conveyor-2.accumulation') target = 5;
-      else if (tag.unit === '°C' && !id.includes('glue')) target = tag.base - 6;
+      if (/feed_rate|belt_speed|belt_scale|load_rate/.test(id)) target = 0;
+      else if (/current/.test(id)) target = tag.base * 0.12;
+      else if (/vibration/.test(id)) target = 0.3;
+      else if (id.endsWith('belt_slip')) target = 0;
+      else if (id === 'crusher.chute_level') target = blocked ? 100 : 25;
+      else if (id === 'feeder.hopper_level') target = 85; // trucks keep tipping
+      else if (tag.unit === '°C') target = tag.base - 6;
     }
-    if (id === 'labeller.label_stock') { this.val[id] = this.x[id]; return; }
-    if (id === 'conveyor-2.bearing_de_temp' && this.bearingRiseStart) {
+    if (id === 'cv01.pulley_bearing_temp' && this.bearingRiseStart) {
       const hrs = (this.now - this.bearingRiseStart) / HOUR;
       target = Math.min(95, tag.base + hrs * 1.0);
       tau = 60;
     }
-    if (id === 'conveyor-2.vibration' && this.bearingRiseStart && running) {
-      const hrs = (this.now - this.bearingRiseStart) / HOUR;
-      target = Math.min(6.5, tag.base + hrs * 0.12);
+    if (id === 'crusher.chute_level' && this.chuteRiseStart && running) {
+      const frac = Math.min(1, (this.now - this.chuteRiseStart) / (8 * MIN));
+      target = 30 + frac * 72;
+      tau = 20;
     }
-    if (id === 'labeller.reject_rate' && this.rejectDriftStart) {
-      const frac = Math.min(1, (this.now - this.rejectDriftStart) / (2 * HOUR));
-      target = 0.5 + frac * 3.5;
-      tau = 30;
+    if (this.slipStart && running) {
+      const frac = Math.min(1, (this.now - this.slipStart) / (25 * MIN));
+      if (id === 'cv01.belt_slip') { target = 0.3 + frac * 3.6; tau = 20; }
+      if (id === 'cv01.belt_speed') target = tag.base * (1 - (0.3 + frac * 3.6) / 100);
+      if (id === 'cv01.drive_current') target = tag.base * (1 - frac * 0.12);
     }
     const k = Math.min(1, sec / tau);
     this.x[id] += (target - this.x[id]) * k;
-    const noise = running || !/speed|torque/.test(id) ? this.gauss() * tag.noise : 0;
-    this.val[id] = Math.max(0, this.x[id] + noise);
+    const still = !running && /feed_rate|belt_speed|belt_scale|load_rate|belt_slip/.test(id);
+    const noise = still ? 0 : this.gauss() * tag.noise;
+    const v = Math.max(0, this.x[id] + noise);
+    this.val[id] = tag.unit === '%' ? Math.min(100, v) : v;
   }
 
   private activeAlertOn(assetId: string) {
@@ -564,19 +576,16 @@ export class Engine {
   }
 
   private newShift(name: string, start: number) {
-    this.shift = { name, start, runMs: 0, count: 0, rejects: 0 };
-    for (const id of ['filler.count', 'filler.rejects', 'capper.count', 'capper.rejects', 'labeller.count', 'case-packer.count']) this.x[id] = 0;
+    this.shift = { name, start, runMs: 0, count: 0 };
+    for (const id of ['feeder.fed', 'loader.loaded']) this.x[id] = 0;
   }
 
   private newDay(t: number) {
     if (this.today.date) {
-      const elapsedMin = (Math.min(t, this.today.start + DAY) - this.today.start) / MIN;
-      const avail = this.today.runMs / Math.max(1, elapsedMin * MIN);
-      const perf = this.today.count / Math.max(1, (this.today.runMs / MIN) * IDEAL_RATE);
-      const qual = 1 - this.today.rejects / Math.max(1, this.today.count);
+      const elapsed = Math.min(t, this.today.start + DAY) - this.today.start;
       this.days.push({
-        date: this.today.date, output: Math.round(this.today.output - this.today.rejects), target: PLANNED_RATE * 1440,
-        oee: avail * perf * qual, downtimeMin: Math.round(this.today.downMs / MIN), alerts: this.today.alerts,
+        date: this.today.date, output: Math.round(this.today.count), target: PLANNED_RATE * 24,
+        oee: this.today.count / Math.max(1, (elapsed / HOUR) * IDEAL_RATE), downtimeMin: Math.round(this.today.downMs / MIN), alerts: this.today.alerts,
       });
       if (this.days.length > 14) this.days = this.days.slice(-14);
     }
@@ -598,7 +607,7 @@ export class Engine {
     this.lastMinute = Math.floor(target / MIN) * MIN;
     this.resetToday(target, true);
     const sh = shiftOf(target);
-    this.shift = { name: sh.name, start: sh.start, runMs: 0, count: 0, rejects: 0 };
+    this.shift = { name: sh.name, start: sh.start, runMs: 0, count: 0 };
     this.seedShift(target);
     this.downtime = this.downtime.filter((d) => d.start >= sh.start - DAY);
     for (const tag of TAGS) this.delivered[tag.id] = { v: this.val[tag.id], t: target };
@@ -612,19 +621,18 @@ export class Engine {
   kpis(): Kpis {
     const elapsed = Math.max(MIN, this.now - this.shift.start);
     const availability = Math.min(1, this.shift.runMs / elapsed);
-    const performance = Math.min(1, this.shift.count / Math.max(1, (this.shift.runMs / MIN) * IDEAL_RATE));
-    const quality = this.shift.count > 0 ? 1 - this.shift.rejects / this.shift.count : 1;
+    const performance = Math.min(1, this.shift.count / Math.max(1, (this.shift.runMs / HOUR) * IDEAL_RATE));
     const downtimeMin = this.downtime
       .filter((d) => (d.end ?? this.now) > this.shift.start)
       .reduce((sum, d) => sum + ((d.end ?? this.now) - Math.max(d.start, this.shift.start)) / MIN, 0);
     return {
       shiftName: this.shift.name,
       shiftStart: this.shift.start,
-      output: Math.round(this.shift.count - this.shift.rejects),
-      target: Math.round((elapsed / MIN) * PLANNED_RATE),
-      ratePerMin: this.stop ? 0 : this.val['filler.speed'],
-      availability, performance, quality,
-      oee: availability * performance * quality,
+      output: Math.round(this.shift.count),
+      target: Math.round((elapsed / HOUR) * PLANNED_RATE),
+      ratePerHour: this.stop ? 0 : this.val['feeder.feed_rate'],
+      availability, performance,
+      oee: availability * performance,
       downtimeMin,
     };
   }
@@ -649,12 +657,9 @@ export class Engine {
     }
     const todayLive: DaySummary = (() => {
       const elapsed = Math.max(MIN, this.now - this.today.start);
-      const avail = this.today.runMs / elapsed;
-      const perf = this.today.count / Math.max(1, (this.today.runMs / MIN) * IDEAL_RATE);
-      const qual = 1 - this.today.rejects / Math.max(1, this.today.count);
       return {
-        date: this.today.date, output: Math.round(this.today.output - this.today.rejects),
-        target: Math.round((elapsed / MIN) * PLANNED_RATE), oee: avail * perf * qual,
+        date: this.today.date, output: Math.round(this.today.count),
+        target: Math.round((elapsed / HOUR) * PLANNED_RATE), oee: this.today.count / Math.max(1, (elapsed / HOUR) * IDEAL_RATE),
         downtimeMin: Math.round(this.today.downMs / MIN), alerts: this.today.alerts,
       };
     })();

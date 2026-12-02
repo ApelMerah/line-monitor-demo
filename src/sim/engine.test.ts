@@ -22,46 +22,49 @@ describe('clock helpers', () => {
 });
 
 describe('normal shift (S1)', () => {
-  it('keeps OEE in a plausible band and values in range', () => {
+  it('keeps utilisation in a plausible band and values in range', () => {
     const e = new Engine({ seed: 1, start: START });
     e.setSpeed(60);
     run(e, 120); // 2 sim hours
     const k = e.kpis();
     expect(k.oee).toBeGreaterThan(0.6);
     expect(k.oee).toBeLessThan(0.95);
+    expect(k.output).toBeGreaterThan(3000);
     const snap = e.snapshot();
-    expect(snap.values['filler.fill_volume'].v).toBeGreaterThan(495);
-    expect(snap.values['filler.fill_volume'].v).toBeLessThan(506);
+    expect(snap.values['cv01.belt_speed'].v).toBeLessThan(4.2);
+    expect(snap.values['cv01.pulley_bearing_temp'].v).toBeLessThan(56);
     expect(snap.alerts.filter((a) => a.state === 'active')).toHaveLength(0);
   });
 });
 
-describe('bearing overheating (S2)', () => {
-  it('raises the bearing alert at baseline + 15 °C and stops the time warp', () => {
+describe('pulley bearing warming (S2)', () => {
+  it('raises the bearing alert at its normal + 15 °C, below a 65 °C trip, and stops the time warp', () => {
     const e = new Engine({ seed: 2, start: START });
     e.startScenario('S2');
     expect(e.warp).toBe(1800);
     run(e, 60);
-    const a = e.alerts.find((x) => x.tagId === 'conveyor-2.bearing_de_temp' && x.state === 'active');
+    const a = e.alerts.find((x) => x.tagId === 'cv01.pulley_bearing_temp' && x.state === 'active');
     expect(a).toBeDefined();
-    expect(a!.threshold).toBe(77);
+    expect(a!.threshold).toBe(63);
+    expect(a!.threshold).toBeLessThan(65);
     expect(e.warp).toBeNull();
-    expect(e.states['conveyor-2'] === 'warning' || e.states['conveyor-2'] === 'idle').toBe(true);
   });
 });
 
-describe('jam and stop (S3)', () => {
-  it('stops the filler for 12 minutes and logs the cause', () => {
+describe('wet coal chute blockage (S3)', () => {
+  it('warns as the chute fills, then stops the line for 20 minutes and logs the cause', () => {
     const e = new Engine({ seed: 3, start: START });
     e.startScenario('S3');
-    run(e, 2);
-    expect(e.states['filler']).toBe('fault');
+    run(e, 12); // 6 sim minutes
+    expect(e.alerts.some((a) => a.tagId === 'crusher.chute_level' && a.severity === 'warning')).toBe(true);
+    run(e, 10);
+    expect(e.states['crusher']).toBe('fault');
     expect(e.snapshot().alerts.some((a) => a.severity === 'fault' && a.state === 'active')).toBe(true);
-    run(e, 30); // 15 sim minutes at 30x
-    expect(e.states['filler']).not.toBe('fault');
-    const d = e.downtime.find((x) => x.cause.startsWith('Jam'));
-    expect(d?.end).toBeDefined();
-    expect(Math.round((d!.end! - d!.start) / 60000)).toBe(12);
+    run(e, 45);
+    expect(e.states['crusher']).not.toBe('fault');
+    const d = e.downtime.find((x) => x.cause === 'Chute blocked (wet coal)' && x.end !== undefined && x.start >= START);
+    expect(d).toBeDefined();
+    expect(Math.round((d!.end! - d!.start) / 60000)).toBe(20);
   });
 });
 
@@ -72,28 +75,29 @@ describe('network cut (S4)', () => {
     run(e, 30); // 30 sim minutes
     const mid = e.snapshot();
     expect(mid.path.online).toBe(false);
-    expect(mid.path.buffered).toBeGreaterThan(30 * 60 * 30 * 0.9);
-    expect(mid.values['filler.speed'].q).toBe('stale');
-    expect(e.history('filler.motor_temp', '1h').every((p) => p.t <= mid.path.lastDelivered)).toBe(true);
+    expect(mid.path.buffered).toBeGreaterThan(30 * 60 * 23 * 0.9);
+    expect(mid.values['cv01.belt_speed'].q).toBe('stale');
+    expect(e.history('cv01.gearbox_oil_temp', '1h').every((p) => p.t <= mid.path.lastDelivered)).toBe(true);
     run(e, 40); // outage ends, then 5 s of flushing
     const after = e.snapshot();
     expect(after.path.online).toBe(true);
     expect(after.path.buffered).toBe(0);
-    const pts = e.history('filler.motor_temp', '1h');
+    const pts = e.history('cv01.gearbox_oil_temp', '1h');
     let maxGap = 0;
     for (let i = 1; i < pts.length; i++) maxGap = Math.max(maxGap, pts[i].t - pts[i - 1].t);
     expect(maxGap).toBeLessThanOrEqual(60_000);
   });
 });
 
-describe('quality drift (S5)', () => {
-  it('raises a reject-rate alert and lowers quality', () => {
+describe('belt slip (S5)', () => {
+  it('raises a slip alert and slows the belt', () => {
     const e = new Engine({ seed: 5, start: START });
-    const q0 = e.kpis().quality;
+    const v0 = e.snapshot().values['cv01.belt_speed'].v;
     e.startScenario('S5');
     run(e, 30);
-    expect(e.alerts.some((a) => a.tagId === 'labeller.reject_rate' && a.state !== 'cleared')).toBe(true);
-    expect(e.kpis().quality).toBeLessThan(q0);
+    expect(e.alerts.some((a) => a.tagId === 'cv01.belt_slip' && a.state !== 'cleared')).toBe(true);
+    expect(e.snapshot().values['cv01.belt_speed'].v).toBeLessThan(v0);
+    expect(e.warp).toBeNull();
   });
 });
 

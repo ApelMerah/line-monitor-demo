@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Background, Handle, MarkerType, Position, ReactFlow, type Edge, type Node, type NodeProps } from '@xyflow/react';
+import { TAGS } from '../sim/model';
 import { ago, hhmmss, int } from '../ui/format';
 import { useNarrow } from '../ui/useNarrow';
 import type { ViewProps } from './types';
@@ -37,7 +38,7 @@ export default function DataPath({ snap, send }: ViewProps) {
   const used = p.bufferCapacity ? p.buffered / p.bufferCapacity : 0;
 
   const steps: { id: string; data: Omit<PathData, 'vertical'> }[] = useMemo(() => [
-    { id: 'plc', data: { name: 'PLC', sub: 'Line 1 controller, read-only', big: '30 tags', kind: 'plc' } },
+    { id: 'plc', data: { name: 'PLC', sub: 'Conveyor controller, read-only', big: `${TAGS.length} tags`, kind: 'plc' } },
     {
       id: 'gw', data: {
         name: 'Edge gateway', sub: online ? (p.flushing ? 'Sending buffered data' : 'Reading every second') : 'Internet down, buffering',

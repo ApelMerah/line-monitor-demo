@@ -72,10 +72,10 @@ export interface Kpis {
   shiftStart: number;
   output: number;
   target: number;
-  ratePerMin: number;
+  ratePerHour: number;
   availability: number;
   performance: number;
-  quality: number;
+  /** Effective utilisation = availability × performance (rate against rated capacity). */
   oee: number;
   downtimeMin: number;
 }
@@ -115,12 +115,14 @@ export interface Snapshot {
 
 export const LINE_ID = 'line-1';
 
+// A coal conveyor system from the mine's ROM hopper to a barge, the kind of
+// line in Trimesta's published projects. Rates and sizes are demo assumptions.
 export const ASSETS: Asset[] = [
-  { id: 'filler', name: 'Filler', type: 'filler', line: LINE_ID, position: { x: 0, y: 0 }, downstream: ['capper'], keyTag: 'filler.speed' },
-  { id: 'capper', name: 'Capper', type: 'capper', line: LINE_ID, position: { x: 260, y: 0 }, downstream: ['conveyor-2'], keyTag: 'capper.torque' },
-  { id: 'conveyor-2', name: 'Conveyor 2', type: 'conveyor', line: LINE_ID, position: { x: 520, y: 0 }, downstream: ['labeller'], keyTag: 'conveyor-2.bearing_de_temp' },
-  { id: 'labeller', name: 'Labeller', type: 'labeller', line: LINE_ID, position: { x: 780, y: 0 }, downstream: ['case-packer'], keyTag: 'labeller.reject_rate' },
-  { id: 'case-packer', name: 'Case packer', type: 'case packer', line: LINE_ID, position: { x: 1040, y: 0 }, downstream: [], keyTag: 'case-packer.cases_per_min' },
+  { id: 'feeder', name: 'ROM feeder', type: 'feeder', line: LINE_ID, position: { x: 0, y: 0 }, downstream: ['crusher'], keyTag: 'feeder.feed_rate' },
+  { id: 'crusher', name: 'Crusher', type: 'crusher', line: LINE_ID, position: { x: 260, y: 0 }, downstream: ['cv01'], keyTag: 'crusher.chute_level' },
+  { id: 'cv01', name: 'CV-01 overland', type: 'conveyor', line: LINE_ID, position: { x: 520, y: 0 }, downstream: ['cv02'], keyTag: 'cv01.pulley_bearing_temp' },
+  { id: 'cv02', name: 'CV-02 jetty', type: 'conveyor', line: LINE_ID, position: { x: 780, y: 0 }, downstream: ['loader'], keyTag: 'cv02.belt_scale' },
+  { id: 'loader', name: 'Barge loader', type: 'loader', line: LINE_ID, position: { x: 1040, y: 0 }, downstream: [], keyTag: 'loader.barge_fill' },
 ];
 
 const t = (
@@ -129,49 +131,44 @@ const t = (
 ): Tag => ({ id: `${assetId}.${key}`, assetId, name, unit, base, noise, normal, decimals, ...extra });
 
 export const TAGS: Tag[] = [
-  t('filler', 'speed', 'Speed', 'packs/min', 106, 1.5, [95, 120], 0),
-  t('filler', 'fill_volume', 'Fill volume', 'ml', 500.5, 0.6, [498, 503], 1, { alert: { low: 497, high: 504, label: 'Fill volume out of range' } }),
-  t('filler', 'motor_current', 'Motor current', 'A', 11.8, 0.25, [10, 13.5], 1),
-  t('filler', 'motor_temp', 'Motor temperature', '°C', 58, 0.5, [50, 68], 1, { alert: { high: 75, label: 'Filler motor hot' } }),
-  t('filler', 'count', 'Packs filled (shift)', 'packs', 0, 0, [0, 1e9], 0, { counter: true }),
-  t('filler', 'rejects', 'Fill rejects (shift)', 'packs', 0, 0, [0, 1e9], 0, { counter: true }),
+  t('feeder', 'feed_rate', 'Feed rate', 't/h', 1300, 22, [1100, 1450], 0),
+  t('feeder', 'motor_current', 'Motor current', 'A', 42, 0.8, [35, 50], 1),
+  t('feeder', 'hopper_level', 'ROM hopper level', '%', 55, 2, [20, 90], 0, { alert: { low: 12, label: 'ROM hopper nearly empty' } }),
+  t('feeder', 'fed', 'Coal fed (shift)', 't', 0, 0, [0, 1e9], 0, { counter: true }),
 
-  t('capper', 'speed', 'Speed', 'packs/min', 106, 1.4, [95, 120], 0),
-  t('capper', 'torque', 'Cap torque', 'N·cm', 165, 2.5, [150, 180], 0, { alert: { low: 145, high: 185, label: 'Cap torque out of range' } }),
-  t('capper', 'motor_current', 'Motor current', 'A', 6.4, 0.15, [5.5, 7.5], 1),
-  t('capper', 'motor_temp', 'Motor temperature', '°C', 54, 0.5, [45, 65], 1, { alert: { high: 72, label: 'Capper motor hot' } }),
-  t('capper', 'count', 'Packs capped (shift)', 'packs', 0, 0, [0, 1e9], 0, { counter: true }),
-  t('capper', 'rejects', 'Cap rejects (shift)', 'packs', 0, 0, [0, 1e9], 0, { counter: true }),
+  t('crusher', 'motor_current', 'Motor current', 'A', 185, 4, [150, 220], 0),
+  t('crusher', 'bearing_temp', 'Main bearing', '°C', 58, 0.4, [50, 68], 1, { alert: { high: 80, label: 'Crusher bearing hot' } }),
+  t('crusher', 'vibration', 'Vibration', 'mm/s', 3.2, 0.18, [1.5, 4.5], 2, { alert: { high: 7.1, label: 'Crusher vibration high (ISO zone C)' } }),
+  t('crusher', 'chute_level', 'Discharge chute level', '%', 30, 2.5, [10, 60], 0, { alert: { high: 80, label: 'Chute filling up: possible blockage' } }),
 
-  t('conveyor-2', 'speed', 'Belt speed', 'm/min', 32, 0.3, [30, 34], 1),
-  t('conveyor-2', 'motor_current', 'Motor current', 'A', 4.2, 0.1, [3.5, 5], 1),
-  t('conveyor-2', 'bearing_de_temp', 'Drive-end bearing', '°C', 62, 0.4, [55, 68], 1, { alert: { high: 77, label: 'Bearing temperature high (baseline + 15 °C)' } }),
-  t('conveyor-2', 'bearing_nde_temp', 'Non-drive-end bearing', '°C', 58, 0.4, [52, 65], 1, { alert: { high: 73, label: 'Bearing temperature high' } }),
-  t('conveyor-2', 'vibration', 'Vibration', 'mm/s', 2.1, 0.12, [1, 3.5], 2, { alert: { high: 7.1, label: 'Vibration high (ISO zone C)' } }),
-  t('conveyor-2', 'accumulation', 'Accumulation', '%', 45, 3, [20, 80], 0),
+  t('cv01', 'belt_speed', 'Belt speed', 'm/s', 4.0, 0.02, [3.9, 4.1], 2),
+  t('cv01', 'drive_current', 'Drive motor current', 'A', 310, 6, [260, 360], 0),
+  t('cv01', 'pulley_bearing_temp', 'Drive pulley bearing', '°C', 48, 0.3, [42, 55], 1, { alert: { high: 63, label: 'Pulley bearing 15 °C above its normal' } }),
+  t('cv01', 'gearbox_oil_temp', 'Gearbox oil', '°C', 64, 0.4, [55, 75], 1, { alert: { high: 85, label: 'Gearbox oil hot' } }),
+  t('cv01', 'gearbox_vibration', 'Gearbox vibration', 'mm/s', 2.4, 0.12, [1, 3.5], 2, { alert: { high: 7.1, label: 'Gearbox vibration high (ISO zone C)' } }),
+  t('cv01', 'belt_slip', 'Belt slip at drive', '%', 0.3, 0.05, [0, 1], 2, { alert: { high: 2, label: 'Belt slipping on the drive pulley' } }),
+  t('cv01', 'belt_drift', 'Belt off-centre', 'mm', 8, 2.5, [0, 30], 0, { alert: { high: 50, label: 'Belt running off-centre' } }),
 
-  t('labeller', 'speed', 'Speed', 'packs/min', 106, 1.4, [95, 120], 0),
-  t('labeller', 'reject_rate', 'Reject rate', '%', 0.5, 0.08, [0, 1.5], 2, { alert: { high: 2, label: 'Label reject rate high' } }),
-  t('labeller', 'motor_current', 'Motor current', 'A', 3.1, 0.08, [2.5, 4], 1),
-  t('labeller', 'motor_temp', 'Motor temperature', '°C', 49, 0.4, [40, 60], 1),
-  t('labeller', 'label_stock', 'Label roll left', '%', 70, 0, [10, 100], 0, { alert: { low: 10, label: 'Label roll nearly empty' } }),
-  t('labeller', 'count', 'Packs labelled (shift)', 'packs', 0, 0, [0, 1e9], 0, { counter: true }),
+  t('cv02', 'belt_speed', 'Belt speed', 'm/s', 3.5, 0.02, [3.4, 3.6], 2),
+  t('cv02', 'drive_current', 'Drive motor current', 'A', 160, 4, [130, 190], 0),
+  t('cv02', 'pulley_bearing_temp', 'Drive pulley bearing', '°C', 45, 0.3, [40, 52], 1, { alert: { high: 60, label: 'Pulley bearing 15 °C above its normal' } }),
+  t('cv02', 'belt_scale', 'Belt scale', 't/h', 1295, 22, [1100, 1450], 0),
 
-  t('case-packer', 'cases_per_min', 'Cases', 'cases/min', 8.8, 0.15, [7.5, 10], 1),
-  t('case-packer', 'motor_current', 'Motor current', 'A', 7.5, 0.2, [6.5, 9], 1),
-  t('case-packer', 'motor_temp', 'Motor temperature', '°C', 52, 0.5, [45, 65], 1),
-  t('case-packer', 'air_pressure', 'Air pressure', 'bar', 6.2, 0.05, [5.8, 6.8], 2, { alert: { low: 5.5, label: 'Air pressure low' } }),
-  t('case-packer', 'count', 'Cases packed (shift)', 'cases', 0, 0, [0, 1e9], 0, { counter: true }),
-  t('case-packer', 'glue_temp', 'Glue temperature', '°C', 165, 0.8, [155, 175], 0, { alert: { low: 150, high: 180, label: 'Glue temperature out of range' } }),
+  t('loader', 'load_rate', 'Load rate', 't/h', 1290, 22, [1100, 1450], 0),
+  t('loader', 'shuttle_current', 'Shuttle motor current', 'A', 28, 0.6, [22, 34], 1),
+  t('loader', 'barge_fill', 'Barge filled', '%', 40, 0, [0, 100], 0),
+  t('loader', 'loaded', 'Coal loaded (shift)', 't', 0, 0, [0, 1e9], 0, { counter: true }),
 ];
 
 export const TAG_BY_ID: Record<string, Tag> = Object.fromEntries(TAGS.map((x) => [x.id, x]));
 export const ASSET_BY_ID: Record<string, Asset> = Object.fromEntries(ASSETS.map((a) => [a.id, a]));
 export const tagsOf = (assetId: string) => TAGS.filter((x) => x.assetId === assetId);
 
-export const IDEAL_RATE = 120; // packs per minute, the line's rated speed
-export const PLANNED_RATE = 100; // packs per minute used for output targets
-export const PACKS_PER_CASE = 12;
+export const IDEAL_RATE = 1500; // tonnes per hour, the system's rated capacity
+export const PLANNED_RATE = 1200; // tonnes per hour used for output targets
+export const RUN_RATE = 1300; // typical tonnes per hour while running
+export const BARGE_TONNES = 7500; // one barge load (demo assumption)
+export const LINE_NAME = 'Coal conveyor, mine to jetty';
 
 export interface ScenarioInfo {
   id: ScenarioId;
@@ -182,10 +179,10 @@ export interface ScenarioInfo {
 }
 
 export const SCENARIOS: ScenarioInfo[] = [
-  { id: 'S1', name: 'Normal shift', short: 'All machines inside normal ranges.', warp: null },
-  { id: 'S2', name: 'Bearing overheating', short: 'Conveyor 2 drive-end bearing warms about 1 °C per hour.', warp: 1800 },
-  { id: 'S3', name: 'Jam and stop', short: 'Filler jams and stops for 12 minutes.', warp: 30 },
+  { id: 'S1', name: 'Normal shift', short: 'All equipment inside normal ranges.', warp: null },
+  { id: 'S2', name: 'Pulley bearing warming', short: 'CV-01 drive pulley bearing warms about 1 °C per hour, well below a 65 °C trip.', warp: 1800 },
+  { id: 'S3', name: 'Wet coal chute blockage', short: 'Rain-soaked coal builds up in the crusher discharge chute until it plugs.', warp: 30 },
   { id: 'S4', name: 'Network cut', short: 'Gateway loses internet for 1 hour; data buffers locally.', warp: 60 },
-  { id: 'S5', name: 'Quality drift', short: 'Labeller reject rate drifts from 0.5% to 4%.', warp: 300 },
+  { id: 'S5', name: 'Belt slip', short: 'CV-01 belt starts slipping on its drive pulley.', warp: 60 },
   { id: 'S6', name: 'Weekly report', short: 'Jump to Friday 18:00 and open the report.', warp: null },
 ];

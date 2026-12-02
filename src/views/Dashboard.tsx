@@ -10,18 +10,18 @@ import type { ViewProps } from './types';
 export default function Dashboard({ snap, history }: ViewProps) {
   const k = snap.kpis;
   const pal = usePalette();
-  const [trendTag, setTrendTag] = useState('conveyor-2.bearing_de_temp');
+  const [trendTag, setTrendTag] = useState('cv01.pulley_bearing_temp');
   const [outPts, setOutPts] = useState<{ t: number; v: number }[]>([]);
   const minuteTick = Math.floor(snap.now / 60000);
 
   useEffect(() => {
     let live = true;
-    history('labeller.count', '24h').then((p) => { if (live) setOutPts(p.filter((x) => x.t >= k.shiftStart)); });
+    history('loader.loaded', '24h').then((p) => { if (live) setOutPts(p.filter((x) => x.t >= k.shiftStart)); });
     return () => { live = false; };
   }, [minuteTick, k.shiftStart, history]);
 
   const lineState = snap.path.online
-    ? (Object.values(snap.states).includes('fault') ? 'fault' : Object.values(snap.states).includes('warning') ? 'warning' : snap.states.filler === 'idle' ? 'idle' : 'running')
+    ? (Object.values(snap.states).includes('fault') ? 'fault' : Object.values(snap.states).includes('warning') ? 'warning' : snap.states.feeder === 'idle' ? 'idle' : 'running')
     : 'stale';
   const vsTarget = k.target ? k.output / k.target : 0;
 
@@ -30,13 +30,13 @@ export default function Dashboard({ snap, history }: ViewProps) {
     return {
       animation: false,
       grid: { left: 8, right: 20, top: 30, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${int(v)} packs` },
+      tooltip: { trigger: 'axis', valueFormatter: (v: number) => `${int(v)} t` },
       legend: { top: 0, right: 0, textStyle: { color: pal.muted }, itemWidth: 16 },
       xAxis: { type: 'time', min: k.shiftStart, max: end, axisLabel: { color: pal.muted, formatter: (v: number) => hhmm(v), hideOverlap: true }, splitNumber: 4, axisLine: { lineStyle: { color: pal.line } }, splitLine: { show: false } },
       yAxis: { type: 'value', axisLabel: { color: pal.muted, formatter: (v: number) => (v >= 1000 ? `${v / 1000}k` : v) }, splitLine: { lineStyle: { color: pal.line, opacity: 0.6 } } },
       series: [
-        { name: 'Target', type: 'line', showSymbol: false, data: [[k.shiftStart, 0], [end, PLANNED_RATE * 480]], lineStyle: { color: pal.muted, type: 'dashed', width: 1.5 }, itemStyle: { color: pal.muted } },
-        { name: 'Packs out', type: 'line', showSymbol: false, data: [...outPts.map((p) => [p.t, p.v]), [snap.now, snap.values['labeller.count'].v]], lineStyle: { color: pal.data, width: 2.5 }, itemStyle: { color: pal.data }, areaStyle: { color: pal.dataSoft } },
+        { name: 'Target', type: 'line', showSymbol: false, data: [[k.shiftStart, 0], [end, PLANNED_RATE * 8]], lineStyle: { color: pal.muted, type: 'dashed', width: 1.5 }, itemStyle: { color: pal.muted } },
+        { name: 'Coal loaded', type: 'line', showSymbol: false, data: [...outPts.map((p) => [p.t, p.v]), [snap.now, snap.values['loader.loaded'].v]], lineStyle: { color: pal.data, width: 2.5 }, itemStyle: { color: pal.data }, areaStyle: { color: pal.dataSoft } },
       ],
     };
   }, [outPts, pal, k.shiftStart, snap.now, snap.values]);
@@ -57,7 +57,7 @@ export default function Dashboard({ snap, history }: ViewProps) {
     xAxis: { type: 'value', axisLabel: { color: pal.muted }, splitLine: { lineStyle: { color: pal.line, opacity: 0.6 } } },
     yAxis: { type: 'category', data: causes.map((c) => c[0]), axisLabel: { color: pal.ink, width: 150, overflow: 'truncate' }, axisLine: { lineStyle: { color: pal.line } }, axisTick: { show: false } },
     series: [{
-      type: 'bar', data: causes.map((c) => ({ value: +c[1].toFixed(1), itemStyle: { color: c[0].startsWith('Jam') ? pal.fault : pal.data } })),
+      type: 'bar', data: causes.map((c) => ({ value: +c[1].toFixed(1), itemStyle: { color: c[0].startsWith('Chute') ? pal.fault : pal.data } })),
       barMaxWidth: 22, label: { show: true, position: 'right', color: pal.ink, formatter: (p: { value: number }) => `${Math.round(p.value)} min` },
     }],
   }), [causes, pal]);
@@ -65,24 +65,23 @@ export default function Dashboard({ snap, history }: ViewProps) {
   return (
     <div>
       <div className="card-head" style={{ marginBottom: 14 }}>
-        <div><h1>Line dashboard</h1><div className="small muted">{k.shiftName} · OEE = availability × performance × quality</div></div>
+        <div><h1>Line dashboard</h1><div className="small muted">{k.shiftName} · Utilisation = availability × rate against the rated 1,500 t/h</div></div>
         <StateChip state={lineState} />
       </div>
 
       <div className="kpis">
         <div className="kpi card">
-          <div className="label">Output this shift</div>
-          <div className="value num">{int(k.output)}</div>
-          <div className="sub num">{pct(vsTarget)} of target {int(k.target)} so far</div>
+          <div className="label">Coal loaded this shift</div>
+          <div className="value num">{int(k.output)} t</div>
+          <div className="sub num">{pct(vsTarget)} of the {int(k.target)} t target so far</div>
           <div className="meter"><i style={{ width: `${Math.min(100, vsTarget * 100)}%` }} /></div>
         </div>
         <div className="kpi card">
-          <div className="label">OEE</div>
+          <div className="label">Effective utilisation</div>
           <div className="value num">{pct(k.oee)}</div>
           <div className="apq">
             <div>Availability<b className="num">{pct(k.availability)}</b></div>
-            <div>Performance<b className="num">{pct(k.performance)}</b></div>
-            <div>Quality<b className="num">{pct(k.quality, 1)}</b></div>
+            <div>Rate while running<b className="num">{pct(k.performance)}</b></div>
           </div>
         </div>
         <div className="kpi card">
@@ -91,16 +90,16 @@ export default function Dashboard({ snap, history }: ViewProps) {
           <div className="sub">{snap.downtime.length} stops, longest {Math.round(Math.max(0, ...snap.downtime.map((d) => ((d.end ?? snap.now) - d.start) / 60000)))} min</div>
         </div>
         <div className="kpi card">
-          <div className="label">Line speed now</div>
-          <div className="value num">{Math.round(k.ratePerMin)}</div>
-          <div className="sub">packs per minute, rated 120</div>
-          <div className="meter"><i style={{ width: `${Math.min(100, (k.ratePerMin / 120) * 100)}%` }} /></div>
+          <div className="label">Feed rate now</div>
+          <div className="value num">{int(k.ratePerHour)}</div>
+          <div className="sub">tonnes per hour, rated 1,500</div>
+          <div className="meter"><i style={{ width: `${Math.min(100, (k.ratePerHour / 1500) * 100)}%` }} /></div>
         </div>
       </div>
 
       <div className="two" style={{ marginBottom: 16 }}>
         <div className="card">
-          <div className="card-head"><h2>Output against target</h2><span className="small muted">packs since {hhmm(k.shiftStart)}</span></div>
+          <div className="card-head"><h2>Output against target</h2><span className="small muted">tonnes since {hhmm(k.shiftStart)}</span></div>
           <Chart option={outOption} label="Cumulative output against target for the shift" />
         </div>
         <div className="card">
