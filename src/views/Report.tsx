@@ -8,7 +8,7 @@ import { dayDate, dayFromYmd, hhmm, int, longDate, pct } from '../ui/format';
 import type { ViewProps } from './types';
 
 // The report is a printed page, so it uses fixed print colours rather than the theme.
-const INK = '#14171a', MUTED = '#5b6168', LINE = '#d9dbd6', DATA = '#1f5fbf';
+const INK = '#1C1C1C', MUTED = '#6E6A62', LINE = '#E2DDD3', DATA = '#1E4FA3';
 
 export default function Report({ snap }: ViewProps) {
   const [busy, setBusy] = useState(false);
@@ -74,10 +74,11 @@ export default function Report({ snap }: ViewProps) {
         </div>
       </div>
       <article className="report" aria-label="Weekly line report">
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'baseline' }}>
-          <h1>Coal conveyor, week of {longDate(monday)}</h1>
-          <span style={{ fontSize: 12, color: MUTED }}>Generated {dayDate(snap.now)} {hhmm(snap.now)}</span>
+        <div className="rband">
+          <p className="rkicker">WEEKLY LINE REPORT</p>
+          <h1>Coal conveyor, week of {longDate(monday)}<span className="dot">.</span></h1>
         </div>
+        <span style={{ fontSize: 12, color: MUTED }}>Generated {dayDate(snap.now)} {hhmm(snap.now)}</span>
         <p style={{ margin: '8px 0 0', fontSize: 14 }}>
           The system loaded <b>{int(sum.output)} t</b> of coal, <b>{pct(sum.target ? sum.output / sum.target : 0)}</b> of plan, at an average utilisation of <b>{pct(oee)}</b>. {causes[0] ? <>The biggest loss was <b>{causes[0][0].toLowerCase()}</b>.</> : null}
         </p>

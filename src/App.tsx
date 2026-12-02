@@ -117,6 +117,7 @@ export default function App() {
         <div className="brand-m" {...holdProps}><Logo size={26} /> Coal line</div>
         <div className="line-name hide-m">{LINE_NAME} · {snap.kpis.shiftName}</div>
         <div className="spacer" />
+        <span className="hand-tag hide-m">simulated data</span>
         <div className="clock"><span className="muted small hide-m">{dayDate(snap.now)}</span><span className="t num">{hhmmss(snap.now)}</span></div>
         {rate !== 1 && <span className={`pill ${snap.warp ? 'warp' : ''}`}>{rate}× time</span>}
         {snap.path.online
@@ -185,13 +186,15 @@ export default function App() {
         <div className="cover">
           <div className="cover-card">
             <Logo size={40} />
-            <h1>See the line live, get warned before it fails</h1>
+            <span className="hand-tag">live demo</span>
+            <h1>See the line live, get warned before it fails<span className="dot">.</span></h1>
             <p>A working demo of the plant data layer: live status of a coal conveyor from ROM hopper to barge, throughput, early warnings before a bearing, chute or belt fails, and a weekly report, on desktop and phone.</p>
             <div className="row">
               <button className="btn primary" onClick={() => setCover(false)}>Open the demo</button>
               <span className="tagline">Demo with simulated data</span>
             </div>
             {preparedFor && <p className="cover-line small">Prepared for {preparedFor}</p>}
+            <div className="wordmark" aria-label="Calvin Fernando">Calvin<br />Fernando<span className="dot">.</span></div>
           </div>
         </div>
       )}

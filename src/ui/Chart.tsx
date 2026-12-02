@@ -14,6 +14,8 @@ export function Chart({ option, className = 'chart', label }: { option: EChartsC
     if (!ref.current) return;
     const c = echarts.init(ref.current, undefined, { renderer: 'canvas' });
     inst.current = c;
+    c.setOption({ textStyle: { fontFamily: "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif" } });
+    document.fonts?.ready.then(() => { if (inst.current === c) c.resize(); });
     const ro = new ResizeObserver(() => c.resize());
     ro.observe(ref.current);
     return () => { ro.disconnect(); c.dispose(); inst.current = null; };

@@ -1,4 +1,4 @@
-import { Pdf, wrap } from '../ui/pdf';
+import { Pdf, textWidth, wrap } from '../ui/pdf';
 
 export interface ReportData {
   title: string;
@@ -12,7 +12,7 @@ export interface ReportData {
   foot: string;
 }
 
-const INK = '#14171a', MUTED = '#5b6168', LINE = '#d9dbd6', DATA = '#1f5fbf';
+const INK = '#1C1C1C', MUTED = '#6E6A62', LINE = '#E2DDD3', DATA = '#1E4FA3', BRAND = '#1E4FA3', PAPER = '#F7F4EE', MIST = '#B7C4DA', LILAC = '#B497F0';
 
 export function reportPdf(d: ReportData): Blob {
   const pdf = new Pdf();
@@ -23,8 +23,18 @@ export function reportPdf(d: ReportData): Blob {
     for (const ln of wrap(s, size, W, bold)) { need(size * gap); pdf.text(ln, L, y, size, { color, bold }); y += size * gap; }
   };
 
-  // title and summary
-  for (const ln of wrap(d.title, 20, W, true)) { pdf.text(ln, L, y, 20, { bold: true }); y += 25; }
+  // brand v5 header block: Calvin blue band, mist kicker, paper title ending in a lilac full stop
+  const titleLines = wrap(d.title, 20, W - 12, true);
+  const bandH = 64 + titleLines.length * 25;
+  pdf.rect(0, 0, pdf.w, bandH, BRAND);
+  pdf.text('WEEKLY LINE REPORT', L, 40, 8.5, { color: MIST, bold: true });
+  y = 66;
+  titleLines.forEach((ln, i) => {
+    pdf.text(ln, L, y, 20, { bold: true, color: PAPER });
+    if (i === titleLines.length - 1) pdf.text('.', L + textWidth(ln, 20, true), y, 20, { bold: true, color: LILAC });
+    y += 25;
+  });
+  y = bandH + 24;
   pdf.text(d.generated, L, y, 9, { color: MUTED }); y += 20;
   para(d.summary, 11);
   y += 10;
@@ -33,7 +43,7 @@ export function reportPdf(d: ReportData): Blob {
   const kw = (W - 3 * 12) / 4;
   d.kpis.forEach((k, i) => {
     const x = L + i * (kw + 12);
-    pdf.line(x, y, x + kw, y, INK, 1.5);
+    pdf.line(x, y, x + kw, y, BRAND, 1.5);
     pdf.text(k.value, x, y + 24, 20, { bold: true });
     pdf.text(k.label, x, y + 40, 9, { color: MUTED });
   });

@@ -14,8 +14,8 @@ export const Icon = {
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--ink)" />
-      <path d="M6 20h5l3-8 4 12 3-7h5" fill="none" stroke="var(--panel-2)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="1" y="1" width="30" height="30" rx="8" fill="var(--logo-bg, var(--brand))" />
+      <path d="M6 20h5l3-8 4 12 3-7h5" fill="none" stroke="var(--logo-fg, var(--brand-ink))" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
